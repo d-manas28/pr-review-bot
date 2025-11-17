@@ -39,3 +39,4 @@ module.exports = {
   findUser,
   processPayment 
 };
+// Testing with fixed config
