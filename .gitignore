@@ -1,0 +1,25 @@
+# .gitignore
+
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+
+# Private key
+private-key.pem
+*.pem
+
+# Data files
+data/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+
+# IDE
+.vscode/
+.idea/

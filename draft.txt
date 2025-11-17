@@ -1,0 +1,94 @@
+pr-review-bot/
+│
+├── index.js                    # Entry point - Express server setup -  DONE
+│
+├── config/
+│   ├── github.config.js        # GitHub App credentials, Octokit init - DONE
+│   ├── gemini.config.js        # Gemini API key, model setup - DONE
+│   └── app.config.js           # Port, env vars, retry limits - DONE
+│
+├── controllers/
+│   └── webhookController.js    # Webhook endpoint handler - DONE
+│                               # • Verify signature
+│                               # • Extract payload
+│                               # • Queue job
+│                               # • Return 200 OK
+│
+├── services/
+│   ├── queueService.js         # In-memory job queue - DONE
+│   │                           # • Add job
+│   │                           # • Deduplication
+│   │                           # • Worker processing
+│   │
+│   ├── githubService.js        # GitHub API operations 
+│   │                           # • fetchPRFiles() -  DONE
+│   │                           # • getPRDetails()
+│   │                           # • postReviewComment()
+│   │                           # • Rate limit handling
+│   │
+│   ├── geminiService.js        # LLM analysis
+│   │                           # • analyzeCode()
+│   │                           # • generatePrompt() - DONE
+│   │                           # • Timeout handling
+│   │
+│   ├── reviewService.js        # Main orchestrator
+│   │                           # • processPR()
+│   │                           # • coordinateReview() - DONE (will be checked in the end-to-end flow)
+│   │                           # • handleConversation()
+│   │
+│   └── storageService.js       # Tracking & logs
+│                               # • SQLite/JSON operations
+│                               # • logEvent()           - DONE
+│                               # • checkProcessed()
+│                               # • storeFailedJob()
+│
+├── utils/
+│   ├── diffParser.js           # Parse GitHub patch format - DONE
+│   │                           # • extractChangedLines()
+│   │                           # • mapLineNumbers()
+│   │
+│   ├── promptBuilder.js        # Build LLM prompts - DONE
+│   │                           # • formatCodeContext()
+│   │                           # • createReviewPrompt()
+│   │
+│   ├── signatureVerifier.js    # Webhook security. - DONE
+│   │                           # • verifyGitHubSignature()
+│   │
+│   │── retryHandler.js         # Retry logic
+│   │                            # • retryWithBackoff(). - DONE
+│   │                            # • exponentialDelay()
+|   │                           # • verifyGitHubSignature()
+│   │
+│   └── validateEnv.js          #For testing purposes only to catch issues early while development - DONE
+│
+├── middleware/
+│   ├── errorHandler.js         # Global error handling - DONE
+│   └── logger.js               # Request/response logging - DONE
+│
+├── scripts/                    # To test functionalities
+│   ├── listModels.js           # To list down all the valid and available Gemini Models -  DONE
+│   |── testGemini.js           # Testing working with Gemini API - DONE
+|   |── testGitHub.js           # Testing working with Github API - DONE
+|   └── testUtils.js            # To test all the utilities at once - DONE
+|
+├── data/
+│   ├── processed_prs.json      # Track processed PRs (idempotency) - DONE
+│   └── event_logs.json         # Event history & timestamps - DONE
+|   └── failed_jobs.json        # Failed Jobs history & timestamps - DONE
+│
+├── .env                        # Environment variables - DONE
+├── .gitignore -  DONE
+├── package.json -  DONE
+└── README.md - DONE (Cross Verify)
+
+
+Build order:
+	1.	✅ Config files (no dependencies) - DONE
+    1.1 ✅ Scripts to validate Config files  - DONE
+	2.	✅ Utils (lightweight helpers) - DONE
+    2.1 ✅ Scripts to validate Util files  - DONE
+	3.	✅ Services (use config + utils) - DONE
+    3.1 ✅ Scripts to validate Services files  - DONE
+	4.	✅ Controllers (use services) - DONE
+    4.1 ✅ Scripts to validate Mock Controller files  - DONE
+    5.  ✅ Implement Middlewares and import & use in index.js  - DONE
