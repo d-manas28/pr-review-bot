@@ -1,21 +1,27 @@
-import { app, getOctokitForInstallation } from '../config/github.config.js';
 import { retryGitHubOperation } from '../utils/retryHandler.js';
+import { getOctokitForInstallation } from '../config/github.config.js';
 
 /**
- * GitHub API service
- * Handles all interactions with GitHub
+ * Get authenticated Octokit instance for installation
  */
 
-let octokitCache = null;
-
-/**
- * Get authenticated Octokit instance
- */
 async function getOctokit(installationId) {
-    if (!octokitCache) {
-        octokitCache = await getOctokitForInstallation(installationId);
+  try {
+    console.log(`🔐 Getting Octokit for installation: ${installationId}`);
+    
+    const octokit = await getOctokitForInstallation(installationId);
+    
+    if (!octokit || !octokit.rest) {
+      throw new Error('Failed to get proper Octokit instance with .rest API');
     }
-    return octokitCache;
+    
+    console.log(`✅ Octokit authenticated for installation: ${installationId}`);
+    return octokit;
+    
+  } catch (error) {
+    console.error(`❌ Failed to get Octokit:`, error.message);
+    throw error;
+  }
 }
 
 /**
