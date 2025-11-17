@@ -1,5 +1,5 @@
-import { getPRDetails, getPRFiles, postReviewComment, postPRComment } from './githubService.js';
-import { analyzeMultipleFiles, generateSummary } from './geminiService.js';
+import { getPRDetails, getPRFiles, postReviewComment, postPRComment, getOctokit } from './githubService.js';
+import { analyzeMultipleFiles, generateSummary, analyzeWithGemini } from './geminiService.js';
 import { isProcessed, markProcessed, logEvent } from './storageService.js';
 import { parseDiff, getPositionForLine } from '../utils/diffParser.js';
 import { appConfig } from '../config/app.config.js';
@@ -174,36 +174,110 @@ export async function processReview(job) {
 /**
  * Handle conversation (bonus feature)
  */
+/**
+ * Handle conversation - reply to user comments on bot reviews
+ */
 export async function handleConversation(job) {
-  const { owner, repo, prNumber, commentId, installationId, userReply } = job;
-
-  console.log(`\n💬 Handling conversation on ${owner}/${repo}#${prNumber}`);
-
+  const { owner, repo, prNumber, commentId, userReply, installationId } = job;
+  
+  console.log(`\n💬 Handling conversation on PR #${prNumber}`);
+  console.log(`   Comment ID: ${commentId}`);
+  console.log(`   User said: "${userReply.substring(0, 50)}..."`);
+  
   try {
-    // Get original comment context
-    const { getComment, replyToComment } = await import('./githubService.js');
-    const comment = await getComment(owner, repo, commentId, installationId);
+    const octokit = await getOctokit(installationId);
+    
+    // Get the original comment with detailed logging
+    console.log(`📡 Fetching review comment ${commentId}...`);
+    
+    let response;
+    try {
+      response = await octokit.rest.pulls.getReviewComment({
+        owner,
+        repo,
+        comment_id: commentId
+      });
+      
+      console.log(`✅ API Response Status: ${response.status}`);
+      console.log(`   Has  ${!!response.data}`);
+      console.log(`   Data keys: ${response.data ? Object.keys(response.data).join(', ') : 'N/A'}`);
+      
+    } catch (apiError) {
+      console.error(`❌ API call failed:`, apiError.message);
+      console.error(`   Status: ${apiError.status}`);
+      if (apiError.response) {
+        console.error(`   Response:`, apiError.response.data);
+      }
+      throw apiError;
+    }
+    
+    // Extract data
+    const comment = response.data;
+    
+    if (!comment) {
+      throw new Error('API returned no comment data');
+    }
+    
+    if (!comment.body) {
+      console.log('Comment object:', JSON.stringify(comment, null, 2));
+      throw new Error('Comment has no body property');
+    }
+    
+    console.log(`   Original bot comment: "${comment.body.substring(0, 50)}..."`);
+    
+    // Extract the issue from original comment
+    const issueMatch = comment.body.match(/Issue: (.+?)(?:\n|$)/);
+    const originalIssue = issueMatch ? issueMatch[1] : 'code quality issue';
+    
+    // Generate conversational response using LLM
+    const conversationPrompt = `
+You are an AI code review assistant. A developer replied to your review comment.
 
-    // Generate response using Gemini
-    const { generateConversationResponse } = await import('./geminiService.js');
-    const response = await generateConversationResponse(
-      comment.body,
-      userReply,
-      comment.diff_hunk || 'No code context'
-    );
+Original Issue You Raised:
+${originalIssue}
 
-    // Reply to comment
-    await replyToComment(owner, repo, prNumber, commentId, response, installationId);
+Developer's Reply:
+${userReply}
 
-    console.log(`✅ Conversation reply posted`);
+Generate a helpful, conversational response that:
+1. Acknowledges their question/concern
+2. Provides additional clarification or examples if needed
+3. Suggests next steps if appropriate
+4. Keeps tone friendly and supportive
+5. Keep response under 200 words
 
-    await logEvent('conversation_handled', { owner, repo, prNumber, commentId });
+Response:`;
 
+    console.log(`🤖 Generating conversational response...`);
+    const llmResponse = await analyzeWithGemini(conversationPrompt, 'conversation');
+    
+    // Post reply
+    console.log(`💬 Posting reply to comment ${commentId}...`);
+    await octokit.rest.pulls.createReplyForReviewComment({
+      owner,
+      repo,
+      pull_number: prNumber,
+      comment_id: commentId,
+      body: `${llmResponse}\n\n---\n*AI Code Review Bot - Conversational Response*`
+    });
+    
+    console.log(`✅ Posted conversation reply`);
+    
+    await logEvent('conversation_handled', {
+      owner,
+      repo,
+      prNumber,
+      commentId
+    });
+    
   } catch (error) {
     console.error(`❌ Conversation handling failed:`, error.message);
+    console.error(`   Stack:`, error.stack);
     throw error;
   }
 }
+
+
 
 /**
  * Format review comment with severity emoji and structure

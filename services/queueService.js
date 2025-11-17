@@ -1,5 +1,5 @@
 import { appConfig } from '../config/app.config.js';
-import { logEvent, storeFailedJob } from './storageService.js';
+import { logEvent, storeFailedJob, isProcessed } from './storageService.js';
 
 /**
  * Simple in-memory job queue
@@ -16,9 +16,12 @@ class JobQueue {
     /**
      * Add job to queue
      */
+    /**
+ * Add job to queue
+ */
     addJob(job) {
-        // Deduplication
-        const key = `${job.owner}/${job.repo}#${job.prNumber}`;
+        // Use provided key or generate one
+        const key = job.key || `${job.owner}/${job.repo}#${job.prNumber}`;
 
         if (this.processedKeys.has(key)) {
             console.log(`⏭️  Job already queued/processed: ${key}`);
@@ -27,7 +30,7 @@ class JobQueue {
 
         this.jobs.push({
             ...job,
-            key,
+            key,  // Keep the unique key
             timestamp: new Date().toISOString(),
             retryCount: 0
         });
@@ -40,11 +43,12 @@ class JobQueue {
 
         // Trigger worker if not running
         if (!this.processing) {
-            setTimeout(() => this.startWorker(), 100);  // Delay 100ms
+            setTimeout(() => this.startWorker(), 100);
         }
 
         return true;
     }
+
 
     /**
      * Start processing queue
@@ -84,8 +88,14 @@ class JobQueue {
                 const { processReview, handleConversation } = await import('./reviewService.js');
 
                 if (job.type === 'conversation') {
+                    console.log(`   → Handling conversation`);
                     await handleConversation(job);
                 } else {
+                    console.log(`   → Processing review`);
+                    if (await isProcessed(job.owner, job.repo, job.prNumber)) {
+                        console.log(`⏭️  Review already completed, skipping`);
+                        continue;
+                    }
                     await processReview(job);
                 }
 

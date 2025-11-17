@@ -5,7 +5,7 @@ import { getOctokitForInstallation } from '../config/github.config.js';
  * Get authenticated Octokit instance for installation
  */
 
-async function getOctokit(installationId) {
+export async function getOctokit(installationId) {
   try {
     console.log(`🔐 Getting Octokit for installation: ${installationId}`);
     

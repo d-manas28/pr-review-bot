@@ -1,6 +1,6 @@
 import { verifyGitHubSignature } from '../utils/signatureVerifier.js';
 import { addJob } from '../services/queueService.js';
-import { logEvent } from '../services/storageService.js';
+import { isProcessed, logEvent } from '../services/storageService.js';
 import { githubConfig } from '../config/github.config.js';
 
 /**
@@ -105,6 +105,12 @@ async function handlePullRequest(payload) {
 /**
  * Handle pull_request_review_comment events (bonus feature)
  */
+/**
+ * Handle pull_request_review_comment events (conversation feature)
+ */
+/**
+ * Handle pull_request_review_comment events (conversation feature)
+ */
 async function handleReviewComment(payload) {
   const { action, comment, pull_request, repository, installation } = payload;
 
@@ -117,14 +123,21 @@ async function handleReviewComment(payload) {
     return;
   }
 
-  // Check if comment is a reply to our bot
-  // (Simple check - can be enhanced)
+  // Check if comment is a reply to existing comment
   if (!comment.in_reply_to_id) {
     console.log(`⏭️  Not a reply to existing comment`);
     return;
   }
 
+  // FIX: Ignore bot's own comments (prevent infinite loop)
+  const botUsername = `${repository.name.toLowerCase()}-pr-review-bot`;
+  if (comment.user.login === botUsername || comment.user.type === 'Bot') {
+    console.log(`⏭️  Ignoring bot's own comment`);
+    return;
+  }
+
   console.log(`💬 User replied to review comment - conversation feature`);
+  console.log(`   User: ${comment.user.login}`);
 
   // Add conversation job to queue
   const job = {
@@ -132,12 +145,14 @@ async function handleReviewComment(payload) {
     owner: repository.owner.login,
     repo: repository.name,
     prNumber: pull_request.number,
-    commentId: comment.id,
-    installationId: installation.id,
+    commentId: comment.in_reply_to_id,  // The comment being replied to
     userReply: comment.body,
-    timestamp: new Date().toISOString()
+    installationId: installation.id,
+    timestamp: new Date().toISOString(),
+    key: `${repository.owner.login}/${repository.name}#${pull_request.number}:${comment.id}`
   };
 
   addJob(job);
-  console.log(`✅ Conversation job queued`);
+  console.log(`✅ Conversation job queued for comment ${comment.id}`);
 }
+

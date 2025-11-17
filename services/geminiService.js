@@ -148,3 +148,52 @@ Please review the inline comments for details.
 
 *Powered by AI Code Review Bot*`;
 }
+/**
+ * Analyze code or generate conversational response
+ */
+export async function analyzeWithGemini(input, mode = 'code') {
+  const retryDelays = [2000, 4000, 8000];
+  let lastError;
+
+  for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+    try {
+      if (attempt > 0) {
+        const delay = retryDelays[attempt - 1];
+        console.log(`Retry attempt ${attempt}/${retryDelays.length - 1} after ${delay}ms`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+
+      let prompt;
+      
+      if (mode === 'conversation') {
+        // Conversational mode - direct prompt
+        prompt = input;
+      } else {
+        // Code review mode - use structured prompt
+        prompt = buildPrompt(input);
+      }
+
+      const result = await geminiModel.generateContent(prompt);
+      const response = result.response;
+      const text = response.text();
+
+      if (mode === 'conversation') {
+        // Return raw text for conversations
+        return text.trim();
+      } else {
+        // Parse JSON for code reviews
+        return parseLLMResponse(text);
+      }
+
+    } catch (error) {
+      lastError = error;
+      console.error(`Error (attempt ${attempt + 1}):`, error.message);
+      
+      if (attempt === retryDelays.length - 1) {
+        throw new Error(`Gemini analysis failed after ${retryDelays.length} attempts: ${lastError.message}`);
+      }
+    }
+  }
+
+  throw lastError;
+}
